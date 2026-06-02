@@ -1,0 +1,184 @@
+<!doctype html>
+<!--
+  ============================================================================
+  explain-paper-architecture · DOC TEMPLATE
+  ----------------------------------------------------------------------------
+  Copy this file per doc. Fill in: <title>, sidebar TOC, sections.
+  Keep the theme + Mermaid setup as-is so every doc looks identical.
+
+  THREE FIXED PRINCIPLES (see SKILL.md):
+    1. Big module = single box in the top-level diagram, then a dedicated
+       section lower down expands it. Link the box to its section by anchor.
+    2. Every module/op states its input -> output TENSOR SHAPE. Fix one
+       concrete batch/resolution up front and carry the numbers everywhere.
+    3. Multiple docs + index.html, all cross-linked. Never one giant page.
+
+  DIAGRAM CHOICE:
+    - Mermaid flowchart  -> graph-shaped relations (data flow, deps, sequence)
+    - Stacked .op blocks -> "inside a module: op -> op -> op" with shapes
+  Keep the color legend consistent across all docs.
+  ============================================================================
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>【文件標題】 — 架構說明</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", flowchart:{curve:"basis"} });
+</script>
+<style>
+  :root { color-scheme: light; }
+  html { scroll-behavior:smooth; }
+  body { background:#f7f5f0; color:#3f3a33; font-family:"Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .card { background:#fff; border:1px solid #ece7df; box-shadow:0 1px 3px rgba(60,50,40,.05),0 6px 24px rgba(60,50,40,.04); }
+  .vis  { background:#faf8f4; border:1px solid #ece7df; border-radius:.7rem; }
+  /* op blocks — one class per role; keep colors identical across all docs */
+  .op   { border-radius:.5rem; padding:.5rem .7rem; font-size:.8rem; border:1px solid; }
+  .lin  { background:#e8f0f5; border-color:#c5dae6; color:#3f6f8c; }   /* Linear */
+  .nrm  { background:#fbf2e2; border-color:#ecd9b0; color:#8a6d2f; }   /* Norm */
+  .att  { background:#efeaf6; border-color:#d6cae6; color:#6f5b94; }   /* Attention */
+  .mlp  { background:#e9f3ec; border-color:#c6e0cd; color:#4f7a5c; }   /* MLP */
+  .mod  { background:#fbeaea; border-color:#ecc9c9; color:#a8554f; }   /* Modulation / gate */
+  .id   { background:#eaf2f6; border-color:#bcd9e6; color:#356b86; }   /* domain-specific module */
+  .res  { background:#f0eee9; border-color:#ddd6cb; color:#6b6256; }   /* misc / residual / IO */
+  .shape{ font-size:.72rem; color:#9a9488; }
+  .arrow{ color:#bdb6a8; text-align:center; font-size:.85rem; line-height:1.1; }
+  h1,h2,h3,h4 { color:#33302a; scroll-margin-top:1.5rem; }
+  table.t td, table.t th { border:1px solid #ece7df; padding:.4rem .6rem; font-size:.84rem; vertical-align:top; }
+  table.t th { background:#f1ece2; text-align:left; }
+  .toc a { display:block; padding:.26rem .6rem; border-radius:.4rem; color:#6b6256; font-size:.85rem; }
+  .toc a:hover { background:#efeae1; color:#33302a; }
+  .toc a.sub { padding-left:1.4rem; font-size:.79rem; color:#8a8377; }
+  .toc .grp { margin-top:.7rem; font-size:.7rem; letter-spacing:.08em; text-transform:uppercase; color:#b3ab9c; padding:0 .6rem; }
+  code { background:#f1ece2; padding:.05rem .35rem; border-radius:.3rem; font-size:.85em; }
+  .callout { background:#f3f0ff; border:1px solid #ddd3f0; border-radius:.6rem; padding:.8rem 1rem; font-size:.85rem; color:#5b4882; }
+  .pill { font-size:.7rem; padding:.1rem .45rem; border-radius:1rem; border:1px solid; }
+</style>
+</head>
+<body>
+
+<div class="max-w-7xl mx-auto flex gap-8 px-6 py-10">
+
+  <!-- ============ LEFT OUTLINE (sticky). Main items + indented sub-items. ============ -->
+  <aside class="hidden lg:block w-64 shrink-0">
+    <div class="sticky top-8">
+      <div class="text-xl font-bold mb-1">【短標題】</div>
+      <div class="text-xs text-stone-400 mb-2">【副標 / 一句話定位】</div>
+      <!-- cross-links to sibling docs + index -->
+      <div class="flex flex-col gap-1 text-xs mb-3">
+        <a href="index.html" class="text-sky-700 underline">← 文件總覽</a>
+        <a href="OTHER-DOC.html" class="text-sky-700 underline">相關：【另一份】</a>
+      </div>
+      <nav class="toc">
+        <a href="#s0">0 · 總覽</a>
+        <a href="#s1">1 · 關鍵維度</a>
+        <div class="grp">分組標題</div>
+        <a href="#s2">2 · 大模塊 A</a>
+        <a href="#s2a" class="sub">子模塊細節</a>
+        <a href="#s3">3 · 大模塊 B</a>
+      </nav>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="flex-1 min-w-0 space-y-10">
+
+    <header>
+      <h1 class="text-3xl font-bold">【文件標題】</h1>
+      <p class="mt-2 text-stone-500 leading-relaxed max-w-3xl">
+        【一段定位：依據哪些檔案；排除了哪些 vendored 目錄；用什麼具體 batch/解析度當例子】
+      </p>
+      <!-- color legend — keep in sync with the .op classes above -->
+      <div class="mt-4 flex flex-wrap gap-2 text-xs">
+        <span class="pill lin">Linear</span><span class="pill nrm">Norm</span>
+        <span class="pill att">Attention</span><span class="pill mlp">MLP</span>
+        <span class="pill mod">Modulation</span><span class="pill id">領域模塊</span><span class="pill res">其他</span>
+      </div>
+    </header>
+
+    <!-- ===== EXAMPLE: top-level Mermaid data flow (big modules as single boxes) ===== -->
+    <section id="s0" class="card rounded-2xl p-7">
+      <h2 class="text-2xl font-bold mb-3">0 · 總覽（大模塊壓成單方塊）</h2>
+      <div class="vis p-4">
+        <div class="mermaid">
+flowchart TB
+  IN["輸入 (b,L,D)"]:::res --> BLK["N× 大模塊（見 §2）"]:::att
+  BLK --> OUT["輸出 (b,L,D)"]:::res
+  classDef res fill:#f0eee9,stroke:#ddd6cb,color:#6b6256;
+  classDef att fill:#efeaf6,stroke:#bda9d8,color:#5b4882;
+  classDef lin fill:#e8f0f5,stroke:#c5dae6,color:#3f6f8c;
+  classDef id  fill:#eaf2f6,stroke:#bcd9e6,color:#356b86;
+  classDef mod fill:#fbeaea,stroke:#ecc9c9,color:#a8554f;
+        </div>
+      </div>
+      <p class="text-stone-500 text-sm mt-3">把 <span class="mono">大模塊</span> 壓成一個方塊,內部在 <a class="underline" href="#s2">§2</a> 展開。</p>
+    </section>
+
+    <!-- ===== EXAMPLE: dims table — fix concrete numbers once ===== -->
+    <section id="s1" class="card rounded-2xl p-7">
+      <h2 class="text-2xl font-bold mb-3">1 · 關鍵維度</h2>
+      <table class="t border-collapse w-full max-w-2xl">
+        <tr><th>參數</th><th>值</th><th>意義</th></tr>
+        <tr><td class="mono">hidden_size</td><td><b>____</b></td><td>____</td></tr>
+      </table>
+      <p class="text-stone-500 text-sm mt-3">本文以 <b>【具體 batch/解析度】</b> 為例,下文所有形狀都用這組數字。</p>
+    </section>
+
+    <!-- ===== EXAMPLE: drill-down with stacked .op blocks + shapes ===== -->
+    <section id="s2" class="card rounded-2xl p-7">
+      <h2 class="text-2xl font-bold mb-1">2 · 大模塊 A（展開）</h2>
+      <p class="text-stone-700 leading-relaxed mb-4">【這個模塊在做什麼;輸入/輸出】對應 <span class="mono">file.py:123</span>。</p>
+      <div class="vis p-4 max-w-2xl">
+        <div class="op res text-center">輸入 (b,L,D)</div>
+        <div class="arrow">↓</div>
+        <div class="op nrm">Norm</div>
+        <div class="arrow">↓</div>
+        <div class="op lin">Linear(D → D')　<span class="shape">(b,L,D)→(b,L,D')</span></div>
+        <div class="arrow">↓</div>
+        <div class="op att text-center">Attention（共用子模塊,見 §2a）</div>
+        <div class="arrow">↓</div>
+        <div class="op res text-center">輸出 (b,L,D)</div>
+      </div>
+      <h3 id="s2a" class="text-lg font-bold mt-6 mb-2">2.1 · 子模塊細節</h3>
+      <p class="text-stone-700 leading-relaxed">【被多處引用的子模塊抽出來只寫一次,各處用 anchor 指向它】</p>
+    </section>
+
+    <footer class="text-xs text-stone-400 pt-2 pb-8">
+      依據 <span class="mono">【來源檔案】</span> 整理 ·【範圍說明】
+    </footer>
+
+  </main>
+</div>
+</body>
+</html>
+
+<!--
+  ============================================================================
+  index.html SKELETON  (one card per doc; cross-links the set together)
+  ----------------------------------------------------------------------------
+  <!doctype html><html lang="zh-Hant"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>【專案】架構文件</title><script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{background:#f7f5f0;color:#3f3a33;font-family:"Noto Sans TC",system-ui,sans-serif;}
+    .card{background:#fff;border:1px solid #ece7df;box-shadow:0 1px 3px rgba(60,50,40,.05),0 6px 24px rgba(60,50,40,.04);transition:transform .15s,box-shadow .15s;}
+    .card:hover{transform:translateY(-2px);}
+  </style></head><body>
+  <div class="max-w-3xl mx-auto px-6 py-16">
+    <h1 class="text-3xl font-bold mb-2">【專案】架構文件</h1>
+    <p class="text-stone-500 mb-8">自包含 HTML(CDN,首次開啟需連網)。</p>
+    <div class="space-y-4">
+      <a href="DOC-1.html" class="card rounded-2xl p-6 block">
+        <div class="text-xs uppercase tracking-widest text-sky-700/70 mb-1">分類</div>
+        <h2 class="text-xl font-bold mb-1">1 · 【標題】</h2>
+        <p class="text-sm text-stone-600">【一句話摘要】</p>
+      </a>
+      <!-- repeat per doc -->
+    </div>
+  </div></body></html>
+  ============================================================================
+-->
